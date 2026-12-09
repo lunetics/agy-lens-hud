@@ -1,0 +1,52 @@
+{
+  "name": "agy-lens-hud",
+  "version": "0.1.0",
+  "description": "Zero-dependency Antigravity CLI HUD focused on context, skills, MCP, rules observability, 4 TrueColor themes, and silent alerts.",
+  "type": "module",
+  "license": "MIT",
+  "author": "shixiaoding <oliver.shi93@qq.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shixiaoding/agy-lens-hud.git"
+  },
+  "homepage": "https://github.com/shixiaoding/agy-lens-hud#readme",
+  "bugs": {
+    "url": "https://github.com/shixiaoding/agy-lens-hud/issues"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "agy-lens-hud": "./bin/agy-lens-hud.mjs"
+  },
+  "files": [
+    "plugin.json",
+    "bin/",
+    "hooks/",
+    "scripts/",
+    "skills/",
+    "assets/",
+    "install.sh",
+    "uninstall.sh",
+    "LICENSE",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "doctor": "node scripts/statusline.mjs doctor",
+    "install:local": "node scripts/install.mjs",
+    "uninstall:local": "node scripts/uninstall.mjs",
+    "pack:release": "node scripts/pack-release.mjs"
+  },
+  "keywords": [
+    "antigravity",
+    "agy",
+    "antigravity-cli",
+    "hud",
+    "statusline",
+    "cli",
+    "mcp",
+    "skills"
+  ]
+}

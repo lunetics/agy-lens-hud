@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 430" width="920" height="430" role="img" aria-label="Agy Lens HUD terminal preview">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <style>
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "PingFang SC", "Noto Sans Mono CJK SC", monospace; font-size: 13px; }
+      .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 12px; fill: #94A3B8; font-weight: 600; }
+      .sec { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 11px; fill: #64748B; font-weight: 600; letter-spacing: 0.08em; }
+    </style>
+  </defs>
+
+  <!-- Window frame -->
+  <rect x="0" y="0" width="920" height="430" rx="14" fill="url(#bg)" stroke="#1E293B" stroke-width="1.5"/>
+  <rect x="0" y="0" width="920" height="36" rx="14" fill="#0F172A"/>
+  <rect x="0" y="22" width="920" height="14" fill="#0F172A"/>
+  <line x1="0" y1="36" x2="920" y2="36" stroke="#1E293B" stroke-width="1"/>
+  <circle cx="20" cy="18" r="5.5" fill="#FB7185"/>
+  <circle cx="38" cy="18" r="5.5" fill="#FBBF24"/>
+  <circle cx="56" cy="18" r="5.5" fill="#4ADE80"/>
+  <text x="460" y="22" text-anchor="middle" class="title">agy — Agy Lens HUD (slate theme · 24-bit TrueColor)</text>
+
+  <!-- Prompt bar mockup -->
+  <line x1="24" y1="56" x2="896" y2="56" stroke="#1E293B" stroke-width="1"/>
+  <text x="28" y="75" class="mono" fill="#38BDF8">&gt; <tspan fill="#94A3B8">Review the reward settlement flow and check edge cases</tspan></text>
+  <line x1="24" y1="88" x2="896" y2="88" stroke="#1E293B" stroke-width="1"/>
+
+  <!-- Section 1: Full mode (3 lines, normal) -->
+  <text x="28" y="110" class="sec">FULL MODE (3 LINES · DEFAULT) — NORMAL &amp; ACTIVE SKILLS</text>
+  <text x="28" y="134" class="mono">
+    <tspan fill="#67E8F9" font-weight="700">◆ Gemini 4 Neon (High)</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#4ADE80">AUTO</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#FBBF24">[worktree] </tspan>
+    <tspan fill="#7AA2F7">rbox-inner-fire </tspan>
+    <tspan fill="#C4B5FD">(feature/taskCenterCloudWarehouse_20261202_sd*)</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#5EEAD4">Java/Maven</tspan>
+  </text>
+  <text x="28" y="160" class="mono">
+    <tspan fill="#94A3B8">上下文  </tspan>
+    <tspan fill="#4ADE80">━━</tspan><tspan fill="#475569">────────  </tspan>
+    <tspan fill="#4ADE80">18%</tspan>
+    <tspan fill="#94A3B8"> (184K/1M · 缓存 86%)</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#94A3B8">5h </tspan><tspan fill="#4ADE80">━━━━━━━</tspan><tspan fill="#475569">─ </tspan><tspan fill="#4ADE80">93%</tspan><tspan fill="#94A3B8"> (↻3h26m)</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#94A3B8">7d </tspan><tspan fill="#4ADE80">━━━━━━━</tspan><tspan fill="#475569">─ </tspan><tspan fill="#4ADE80">82%</tspan><tspan fill="#94A3B8"> (↻3d21h)</tspan>
+  </text>
+  <text x="28" y="186" class="mono">
+    <tspan fill="#FBBF24">已触发  </tspan>
+    <tspan fill="#E2E8F0">技能: rg-code-review, api-design </tspan>
+    <tspan fill="#475569">· </tspan>
+    <tspan fill="#E2E8F0">MCP: agy-fast</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#94A3B8">已加载  </tspan>
+    <tspan fill="#E2E8F0">技能 </tspan><tspan fill="#38BDF8">128</tspan>
+    <tspan fill="#475569"> · </tspan>
+    <tspan fill="#E2E8F0">插件 </tspan><tspan fill="#38BDF8">4</tspan>
+    <tspan fill="#475569"> · </tspan>
+    <tspan fill="#94A3B8">规则 2</tspan>
+  </text>
+
+  <!-- Divider -->
+  <line x1="24" y1="208" x2="896" y2="208" stroke="#1E293B" stroke-width="1" stroke-dasharray="4 4"/>
+
+  <!-- Section 2: Silent alerts in action -->
+  <text x="28" y="230" class="sec">SILENT ALERTS — ONLY SHOWN WHEN THRESHOLDS ARE CROSSED</text>
+  <text x="28" y="254" class="mono">
+    <tspan fill="#94A3B8">Context </tspan>
+    <tspan fill="#FBBF24">━━━</tspan><tspan fill="#475569">───────  </tspan>
+    <tspan fill="#FBBF24">24%</tspan>
+    <tspan fill="#94A3B8"> (250K/1M · </tspan><tspan fill="#FB7185">⚠ cache 14%</tspan><tspan fill="#94A3B8">)</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#FBBF24">⚠ Try /compact</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#94A3B8">5h </tspan><tspan fill="#FBBF24">━━━━</tspan><tspan fill="#475569">──── </tspan><tspan fill="#FBBF24">55%</tspan>
+    <tspan fill="#94A3B8"> (↻3h19m · </tspan><tspan fill="#FBBF24">⚠~36mleft</tspan><tspan fill="#94A3B8">)</tspan>
+  </text>
+
+  <!-- Divider -->
+  <line x1="24" y1="276" x2="896" y2="276" stroke="#1E293B" stroke-width="1" stroke-dasharray="4 4"/>
+
+  <!-- Section 3: Compact 1-line mode -->
+  <text x="28" y="298" class="sec">COMPACT MODE (1 LINE · SPLIT PANES)</text>
+  <text x="28" y="322" class="mono">
+    <tspan fill="#67E8F9" font-weight="700">◆ Gemini 4 Neon (High)</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#4ADE80">━</tspan><tspan fill="#475569">─────── </tspan><tspan fill="#4ADE80">18%</tspan><tspan fill="#94A3B8"> (184K/1M)</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#94A3B8">5h </tspan><tspan fill="#4ADE80">93%</tspan><tspan fill="#94A3B8"> (↻3h26m)</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#7AA2F7">rbox-inner-fire </tspan><tspan fill="#C4B5FD">(feature/…_sd)</tspan>
+    <tspan fill="#475569">  │  </tspan>
+    <tspan fill="#94A3B8">Skills </tspan><tspan fill="#38BDF8">128</tspan>
+  </text>
+
+  <!-- Footer: 4 Themes bar -->
+  <line x1="24" y1="348" x2="896" y2="348" stroke="#1E293B" stroke-width="1"/>
+  <text x="28" y="372" class="sec">4 ORIGINAL 24-BIT THEMES (HOT-SWITCHABLE)</text>
+
+  <!-- Theme swatches -->
+  <rect x="28" y="384" width="185" height="28" rx="6" fill="#0F172A" stroke="#334155"/>
+  <circle cx="44" cy="398" r="4.5" fill="#67E8F9"/><circle cx="58" cy="398" r="4.5" fill="#7AA2F7"/><circle cx="72" cy="398" r="4.5" fill="#4ADE80"/><circle cx="86" cy="398" r="4.5" fill="#FBBF24"/>
+  <text x="102" y="402" class="mono" fill="#E2E8F0">slate (default)</text>
+
+  <rect x="230" y="384" width="150" height="28" rx="6" fill="#1C1917" stroke="#44403C"/>
+  <circle cx="246" cy="398" r="4.5" fill="#F59E0B"/><circle cx="260" cy="398" r="4.5" fill="#FDBA74"/><circle cx="274" cy="398" r="4.5" fill="#86EFAC"/><circle cx="288" cy="398" r="4.5" fill="#FB923C"/>
+  <text x="304" y="402" class="mono" fill="#E7E5E4">amber</text>
+
+  <rect x="397" y="384" width="145" height="28" rx="6" fill="#0B1320" stroke="#1E293B"/>
+  <circle cx="413" cy="398" r="4.5" fill="#34D399"/><circle cx="427" cy="398" r="4.5" fill="#38BDF8"/><circle cx="441" cy="398" r="4.5" fill="#A78BFA"/><circle cx="455" cy="398" r="4.5" fill="#FACC15"/>
+  <text x="471" y="402" class="mono" fill="#F1F5F9">mint</text>
+
+  <rect x="559" y="384" width="145" height="28" rx="6" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <circle cx="575" cy="398" r="4.5" fill="#0369A1"/><circle cx="589" cy="398" r="4.5" fill="#1D4ED8"/><circle cx="603" cy="398" r="4.5" fill="#15803D"/><circle cx="617" cy="398" r="4.5" fill="#B45309"/>
+  <text x="633" y="402" class="mono" fill="#0F172A">light</text>
+</svg>
