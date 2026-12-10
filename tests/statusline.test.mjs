@@ -8,8 +8,14 @@ import { fileURLToPath } from 'node:url';
 import {
   abbreviateMiddle,
   computeFiveHourBurnEta,
+  computeTurnPerf,
   DEFAULT_CONFIG,
+  detectSystemLang,
   formatTokens,
+  normalizeBarGap,
+  normalizeBarSize,
+  normalizeBarStyle,
+  normalizeBoolFlag,
   normalizeIcons,
   normalizeLang,
   normalizeMode,
@@ -17,6 +23,10 @@ import {
   parseQuotas,
   readGitInfo,
   renderStatus,
+  resolveBarWidths,
+  resolveEffectiveBarStyle,
+  resolveEffectiveLang,
+  scanSessionActivity,
   stripAnsi,
   THEME_HEX,
 } from '../scripts/statusline.mjs';
@@ -45,11 +55,33 @@ test('normalizers accept aliases and reject unknown values', () => {
   assert.equal(normalizeMode('完全体'), 'full');
   assert.equal(normalizeMode('invalid'), '');
 
+  assert.equal(normalizeLang('auto'), 'auto');
+  assert.equal(normalizeLang('自动'), 'auto');
   assert.equal(normalizeLang('en'), 'en');
   assert.equal(normalizeLang('English'), 'en');
   assert.equal(normalizeLang('zh'), 'zh-CN');
   assert.equal(normalizeLang('中文'), 'zh-CN');
+  assert.equal(normalizeLang('zh-Hant'), 'zh-Hant');
+  assert.equal(normalizeLang('zh-TW'), 'zh-Hant');
+  assert.equal(normalizeLang('zh_HK'), 'zh-Hant');
+  assert.equal(normalizeLang('繁體'), 'zh-Hant');
+  assert.equal(normalizeLang('ja'), 'ja');
+  assert.equal(normalizeLang('日本語'), 'ja');
+  assert.equal(normalizeLang('ko'), 'ko');
+  assert.equal(normalizeLang('한국어'), 'ko');
   assert.equal(normalizeLang('xx'), '');
+
+  assert.equal(DEFAULT_CONFIG.lang, 'auto');
+  assert.equal(detectSystemLang({ LANG: 'zh_CN.UTF-8' }, 'en-US'), 'zh-CN');
+  assert.equal(detectSystemLang({ LANG: 'zh_TW.UTF-8' }, 'en-US'), 'zh-Hant');
+  assert.equal(detectSystemLang({ LC_ALL: 'zh_HK.UTF-8' }, 'en-US'), 'zh-Hant');
+  assert.equal(detectSystemLang({ LANG: 'ja_JP.UTF-8' }, 'en-US'), 'ja');
+  assert.equal(detectSystemLang({ LANG: 'ko_KR.UTF-8' }, 'en-US'), 'ko');
+  assert.equal(detectSystemLang({ LANG: 'fr_FR.UTF-8' }, 'zh-CN'), 'en');
+  assert.equal(detectSystemLang({ LANG: 'C.UTF-8' }, 'ja-JP'), 'ja');
+  assert.equal(detectSystemLang({}, 'de-DE'), 'en');
+  assert.equal(resolveEffectiveLang('auto', { LANG: 'ja_JP.UTF-8' }), 'ja');
+  assert.equal(resolveEffectiveLang('auto', { LANG: 'es_ES.UTF-8' }), 'en');
 
   for (const name of Object.keys(THEME_HEX)) {
     assert.equal(normalizeTheme(name), name);
@@ -60,6 +92,55 @@ test('normalizers accept aliases and reject unknown values', () => {
   assert.equal(normalizeIcons('ascii'), 'plain');
   assert.equal(normalizeIcons('nf'), 'nerd');
   assert.equal(normalizeIcons('bad'), '');
+
+  assert.equal(normalizeBarStyle('auto'), 'blocks');
+  assert.equal(normalizeBarStyle('默认'), 'blocks');
+  assert.equal(normalizeBarStyle('blocks'), 'blocks');
+  assert.equal(normalizeBarStyle('刻度'), 'blocks');
+  assert.equal(normalizeBarStyle('dots'), 'dots');
+  assert.equal(normalizeBarStyle('圆点'), 'dots');
+  assert.equal(normalizeBarStyle('pill'), 'pill');
+  assert.equal(normalizeBarStyle('capsule'), 'pill');
+  assert.equal(normalizeBarStyle('圆角'), 'pill');
+  assert.equal(normalizeBarStyle('solid'), 'solid');
+  assert.equal(normalizeBarStyle('half'), 'solid');
+  assert.equal(normalizeBarStyle('实条'), 'solid');
+  assert.equal(normalizeBarStyle('line'), 'line');
+  assert.equal(normalizeBarStyle('细线'), 'line');
+  assert.equal(normalizeBarStyle('bad'), '');
+
+  assert.equal(normalizeBarSize('sm'), 'sm');
+  assert.equal(normalizeBarSize('小'), 'sm');
+  assert.equal(normalizeBarSize('md'), 'md');
+  assert.equal(normalizeBarSize('lg'), 'lg');
+  assert.equal(normalizeBarSize('大'), 'lg');
+  assert.equal(normalizeBarSize('xl'), '');
+
+  assert.equal(normalizeBarGap('1'), 1);
+  assert.equal(normalizeBarGap('间隔'), 1);
+  assert.equal(normalizeBarGap('0'), 0);
+  assert.equal(normalizeBarGap('直连'), 0);
+  assert.equal(normalizeBarGap('invalid'), null);
+
+  assert.deepEqual(resolveBarWidths('sm'), { context: 6, compactContext: 5, quota: 5 });
+  assert.deepEqual(resolveBarWidths('md'), { context: 10, compactContext: 8, quota: 8 });
+  assert.deepEqual(resolveBarWidths('lg'), { context: 14, compactContext: 10, quota: 10 });
+
+  assert.equal(DEFAULT_CONFIG.barStyle, 'blocks');
+  assert.equal(DEFAULT_CONFIG.barSize, 'md');
+  assert.equal(DEFAULT_CONFIG.barGap, 0);
+  assert.equal(DEFAULT_CONFIG.rowGap, 0);
+  assert.equal(DEFAULT_CONFIG.showPerf, false);
+  assert.equal(DEFAULT_CONFIG.showIdle, false);
+  assert.equal(normalizeBoolFlag('on'), true);
+  assert.equal(normalizeBoolFlag('开'), true);
+  assert.equal(normalizeBoolFlag('off'), false);
+  assert.equal(normalizeBoolFlag('0'), false);
+  assert.equal(normalizeBoolFlag('maybe'), null);
+  assert.equal(resolveEffectiveBarStyle({ icons: 'unicode', barStyle: 'blocks' }), 'blocks');
+  assert.equal(resolveEffectiveBarStyle({ icons: 'nerd', barStyle: 'pill' }), 'pill');
+  assert.equal(resolveEffectiveBarStyle({ icons: 'plain', barStyle: 'blocks' }), 'plain');
+  assert.equal(resolveEffectiveBarStyle({ icons: 'unicode', barStyle: 'solid' }), 'solid');
 });
 
 test('formatTokens & abbreviateMiddle work cleanly', () => {
@@ -111,7 +192,7 @@ test('renderStatus supports 3 modes, 4 TrueColor themes, 3 icon sets, and biling
   }));
   assert.match(enPlainIcons, /Context =---------/);
   assert.match(enPlainIcons, /Active\s+Skills: code-review/);
-  assert.equal(enPlainIcons.includes('◆'), false);
+  assert.equal(enPlainIcons.includes('✦'), false);
 
   const med = stripAnsi(renderStatus(payload, { ...DEFAULT_CONFIG, mode: 'medium', lang: 'en', rowGap: 0 }, {
     inventory: sampleInv, activity: { skills: [], mcps: [] }, cache: {}, skipSaveCache: true, now,
@@ -122,6 +203,153 @@ test('renderStatus supports 3 modes, 4 TrueColor themes, 3 icon sets, and biling
     inventory: sampleInv, activity: { skills: [], mcps: [] }, cache: {}, skipSaveCache: true, now,
   })).trim().split('\n');
   assert.equal(cmp.length, 1);
+});
+
+test('all 5 bar styles, 3 sizes, and barGap render cleanly with boundary honesty', () => {
+  const now = Date.now();
+  const makePayload = pct => ({
+    model: { id: 'gemini-4-neon', display_name: 'Gemini 4 Neon' },
+    context_window: { context_window_size: 100_000, used_percentage: pct },
+    terminal_width: 140,
+  });
+  const opts = { inventory: sampleInv, activity: { skills: [], mcps: [] }, cache: {}, skipSaveCache: true, now };
+
+  const blocks60 = stripAnsi(renderStatus(makePayload(60), { ...DEFAULT_CONFIG, lang: 'en', barStyle: 'blocks', rowGap: 0 }, opts));
+  assert.match(blocks60, /Context ■■■■■■▪▪▪▪ 60%/);
+
+  const blocksSmSpaced = stripAnsi(renderStatus(makePayload(50), { ...DEFAULT_CONFIG, lang: 'en', barStyle: 'blocks', barSize: 'sm', barGap: 1, rowGap: 0 }, opts));
+  assert.match(blocksSmSpaced, /Context ■ ■ ■ ▪ ▪ ▪ 50%/);
+
+  const dotsLg = stripAnsi(renderStatus(makePayload(50), { ...DEFAULT_CONFIG, lang: 'en', barStyle: 'dots', barSize: 'lg', rowGap: 0 }, opts));
+  assert.match(dotsLg, /Context ●●●●●●●○○○○○○○ 50%/);
+
+  const dotsSpaced = stripAnsi(renderStatus(makePayload(50), { ...DEFAULT_CONFIG, lang: 'en', barStyle: 'dots', barSize: 'sm', barGap: 1, rowGap: 0 }, opts));
+  assert.match(dotsSpaced, /Context ● ● ● ○ ○ ○ 50%/);
+
+  const pill50 = stripAnsi(renderStatus(makePayload(50), { ...DEFAULT_CONFIG, lang: 'en', barStyle: 'pill', barGap: 1, rowGap: 0 }, opts));
+  assert.match(pill50, /Context ◖■■■■■■■■◗ 50%/);
+
+  const solid50 = stripAnsi(renderStatus(makePayload(50), { ...DEFAULT_CONFIG, lang: 'en', barStyle: 'solid', rowGap: 0 }, opts));
+  assert.match(solid50, /Context ▆▆▆▆▆▆▆▆▆▆ 50%/);
+
+  const solidSmSpaced = stripAnsi(renderStatus(makePayload(50), { ...DEFAULT_CONFIG, lang: 'en', barStyle: 'solid', barSize: 'sm', barGap: 1, rowGap: 0 }, opts));
+  assert.match(solidSmSpaced, /Context ▆ ▆ ▆ ▆ ▆ ▆ 50%/);
+
+  const line30 = stripAnsi(renderStatus(makePayload(30), { ...DEFAULT_CONFIG, lang: 'en', barStyle: 'line', barGap: 1, rowGap: 0 }, opts));
+  assert.match(line30, /Context ━━━─────── 30%/);
+
+  const line1 = stripAnsi(renderStatus(makePayload(1), { ...DEFAULT_CONFIG, lang: 'en', barStyle: 'line', rowGap: 0 }, opts));
+  assert.match(line1, /Context ━───────── 1%/);
+  const line99 = stripAnsi(renderStatus(makePayload(99), { ...DEFAULT_CONFIG, lang: 'en', barStyle: 'line', rowGap: 0 }, opts));
+  assert.match(line99, /Context ━━━━━━━━━─ 99%/);
+
+  const defaultOut = stripAnsi(renderStatus(makePayload(60), { ...DEFAULT_CONFIG, lang: 'en', rowGap: 0 }, opts));
+  assert.match(defaultOut, /Context ■■■■■■▪▪▪▪ 60%/);
+});
+
+test('optional showPerf and showIdle stay hidden by default and render cleanly when enabled', () => {
+  const now = Date.now();
+  const trDir = mkdtempSync(join(tmpdir(), 'agy-lens-hud-tr-'));
+  try {
+    const trPath = join(trDir, 'transcript.jsonl');
+    writeFileSync(trPath, `${[
+      JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 3_800, cache_read_tokens: 91_200, output_tokens: 19_000 }),
+      JSON.stringify({ type: 'GENERIC', content: '/skills/code-review/SKILL.md' }),
+    ].join('\n')}\n`);
+
+    const trCache = {};
+    const act = scanSessionActivity(trPath, trCache);
+    assert.deepEqual(act.tokens, { input: 3_800, cacheRead: 91_200, output: 19_000, turns: 1 });
+    assert.deepEqual(act.skills, ['code-review']);
+
+    // Incremental byte-offset scan when new lines are appended
+    writeFileSync(trPath, `${[
+      JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 1_200, cache_read_tokens: 8_800, output_tokens: 1_000, tool_calls: [{ name: 'mcp_git_status' }] }),
+    ].join('\n')}\n`, { flag: 'a' });
+    const act2 = scanSessionActivity(trPath, trCache);
+    assert.deepEqual(act2.tokens, { input: 5_000, cacheRead: 100_000, output: 20_000, turns: 2 });
+    assert.deepEqual(act2.skills, ['code-review']);
+    assert.deepEqual(act2.mcps, ['git']);
+
+    const payload = {
+      conversation_id: 'conv-1',
+      model: { id: 'gemini-4-neon-high', display_name: 'Gemini 4 Neon (High)' },
+      context_window: {
+        context_window_size: 1_000_000,
+        used_percentage: 18,
+        total_input_tokens: 95_000,
+        total_output_tokens: 406,
+      },
+      cost: { total_api_duration_ms: 3900 },
+      cycle_mode: 'auto',
+      agent_state: 'idle',
+      terminal_width: 160,
+    };
+
+    const hiddenOut = stripAnsi(renderStatus(payload, { ...DEFAULT_CONFIG, lang: 'zh-CN' }, {
+      inventory: sampleInv, activity: { skills: [], mcps: [], tokens: act.tokens }, cache: {}, skipSaveCache: true, now,
+    }));
+    assert.equal(hiddenOut.includes('Tok '), false);
+    assert.equal(hiddenOut.includes('t/s'), false);
+    assert.equal(hiddenOut.includes('Idle'), false);
+    assert.match(hiddenOut, /Auto/);
+
+    const shownZh = stripAnsi(renderStatus(payload, { ...DEFAULT_CONFIG, lang: 'zh-CN', showPerf: true, showIdle: true }, {
+      inventory: sampleInv, activity: { skills: [], mcps: [], tokens: act.tokens }, cache: {}, skipSaveCache: true, now,
+    }));
+    assert.match(shownZh, /Auto · Idle/);
+    assert.match(shownZh, /用量 114K \(入 95K·96%\/出 19K\)/);
+    assert.match(shownZh, /耗时 3\.9s · 104 t\/s/);
+
+    const shownEn = stripAnsi(renderStatus(payload, { ...DEFAULT_CONFIG, lang: 'en', showPerf: true, showIdle: true }, {
+      inventory: sampleInv, activity: { skills: [], mcps: [], tokens: act.tokens }, cache: {}, skipSaveCache: true, now,
+    }));
+    assert.match(shownEn, /Tok 114K \(in 95K·96%\/out 19K\)/);
+    assert.match(shownEn, /3\.9s · 104 t\/s/);
+
+    const shownHant = stripAnsi(renderStatus(payload, { ...DEFAULT_CONFIG, lang: 'zh-Hant', showPerf: true }, {
+      inventory: sampleInv, activity: { skills: [], mcps: [], tokens: act.tokens }, cache: {}, skipSaveCache: true, now,
+    }));
+    assert.match(shownHant, /外掛 3/);
+    assert.match(shownHant, /用量 114K \(入 95K·96%\/出 19K\)/);
+    assert.match(shownHant, /耗時 3\.9s · 104 t\/s/);
+
+    const shownJa = stripAnsi(renderStatus(payload, { ...DEFAULT_CONFIG, lang: 'ja', showPerf: true }, {
+      inventory: sampleInv, activity: { skills: [], mcps: [], tokens: act.tokens }, cache: {}, skipSaveCache: true, now,
+    }));
+    assert.match(shownJa, /文脈/);
+    assert.match(shownJa, /スキル 42 · プラグイン 3/);
+    assert.match(shownJa, /消費 114K \(入力 95K·96%\/出力 19K\)/);
+    assert.match(shownJa, /応答 3\.9s · 104 t\/s/);
+
+    const shownKo = stripAnsi(renderStatus(payload, { ...DEFAULT_CONFIG, lang: 'ko', showPerf: true }, {
+      inventory: sampleInv, activity: { skills: [], mcps: [], tokens: act.tokens }, cache: {}, skipSaveCache: true, now,
+    }));
+    assert.match(shownKo, /문맥/);
+    assert.match(shownKo, /스킬 42 · 플러그인 3/);
+    assert.match(shownKo, /토큰 114K \(입력 95K·96%\/출력 19K\)/);
+    assert.match(shownKo, /응답 3\.9s · 104 t\/s/);
+
+    const autoFallbackEn = stripAnsi(renderStatus(payload, { ...DEFAULT_CONFIG, lang: 'auto' }, {
+      inventory: sampleInv, activity: { skills: [], mcps: [], tokens: act.tokens }, cache: {}, skipSaveCache: true, now, env: { LANG: 'de_DE.UTF-8' },
+    }));
+    assert.match(autoFallbackEn, /Context/);
+    assert.match(autoFallbackEn, /Skills 42/);
+
+    const perfCache = {};
+    const p1 = computeTurnPerf({ conversation_id: 'c2', cost: { total_api_duration_ms: 4000 }, context_window: { total_output_tokens: 400 } }, perfCache, DEFAULT_CONFIG);
+    assert.equal(p1.tokPerSec, 100);
+    assert.equal(p1.isSlow, false);
+    // Interleaved second session must not clobber c2 state
+    const other = computeTurnPerf({ conversation_id: 'c-other', cost: { total_api_duration_ms: 2000 }, context_window: { total_output_tokens: 100 } }, perfCache, DEFAULT_CONFIG);
+    assert.equal(other.tokPerSec, 50);
+    const p2 = computeTurnPerf({ conversation_id: 'c2', cost: { total_api_duration_ms: 24000 }, context_window: { total_output_tokens: 800 } }, perfCache, DEFAULT_CONFIG);
+    assert.equal(p2.durationSec, 20);
+    assert.equal(p2.tokPerSec, 20);
+    assert.equal(p2.isSlow, true);
+  } finally {
+    rmSync(trDir, { recursive: true, force: true });
+  }
 });
 
 test('silent alerts trigger only when thresholds are crossed', () => {
@@ -192,7 +420,13 @@ test('CLI and bin handle malformed JSON, help, and hook minimal PATH cleanly', (
 
   const helpRes = spawnSync(process.execPath, [BIN, '--help'], { encoding: 'utf8' });
   assert.equal(helpRes.status, 0);
-  assert.match(helpRes.stdout, /Agy Lens HUD CLI/);
+  assert.match(helpRes.stdout, /agy-lens-hud v\d+\.\d+\.\d+/);
+
+  for (const flag of ['-v', '--version', 'version']) {
+    const verRes = spawnSync(process.execPath, [BIN, flag], { encoding: 'utf8' });
+    assert.equal(verRes.status, 0);
+    assert.match(verRes.stdout, /^agy-lens-hud v\d+\.\d+\.\d+\n$/);
+  }
 
   const docRes = spawnSync('/bin/sh', [HOOK_SH, 'doctor'], {
     encoding: 'utf8',
@@ -214,11 +448,25 @@ test('installAgyLensHud copies runtime to stable directory and uninstalls cleanl
       lang: 'en',
       theme: 'amber',
       icons: 'unicode',
+      barStyle: 'blocks',
+      barSize: 'sm',
+      barGap: 1,
+      showPerf: true,
+      showIdle: true,
       gap: 1,
     });
 
     assert.equal(existsSync(join(inst.runtimeRoot, 'scripts', 'statusline.mjs')), true);
+    assert.equal(existsSync(join(inst.runtimeRoot, 'src', 'render.mjs')), true);
     assert.equal(existsSync(join(inst.runtimeRoot, 'hooks', 'status-line.sh')), true);
+
+    const copiedRun = spawnSync(process.execPath, [join(inst.runtimeRoot, 'scripts', 'statusline.mjs')], {
+      input: JSON.stringify({ model: { display_name: 'Gemini 4 Neon' } }),
+      encoding: 'utf8',
+      env: { ...process.env, AGY_LENS_HUD_CONFIG: inst.configPath },
+    });
+    assert.equal(copiedRun.status, 0);
+    assert.match(stripAnsi(copiedRun.stdout), /Gemini 4 Neon/);
 
     const settingsAfter = JSON.parse(readFileSync(inst.settingsPath, 'utf8'));
     assert.equal(settingsAfter.model, 'Gemini 4 Neon');
@@ -229,6 +477,11 @@ test('installAgyLensHud copies runtime to stable directory and uninstalls cleanl
     const cfgAfter = JSON.parse(readFileSync(inst.configPath, 'utf8'));
     assert.equal(cfgAfter.theme, 'amber');
     assert.equal(cfgAfter.lang, 'en');
+    assert.equal(cfgAfter.barStyle, 'blocks');
+    assert.equal(cfgAfter.barSize, 'sm');
+    assert.equal(cfgAfter.barGap, 1);
+    assert.equal(cfgAfter.showPerf, true);
+    assert.equal(cfgAfter.showIdle, true);
 
     const uninst = uninstallAgyLensHud({ cliDir, purge: true });
     assert.equal(uninst.clearedStatusLine, true);
@@ -240,5 +493,82 @@ test('installAgyLensHud copies runtime to stable directory and uninstalls cleanl
     assert.equal(settingsCleared.model, 'Gemini 4 Neon');
   } finally {
     rmSync(cliDir, { recursive: true, force: true });
+  }
+});
+
+test('all CLI subcommands, config path/show/reset, and direct JSON edits hot-reload cleanly', () => {
+  const baseDir = mkdtempSync(join(tmpdir(), 'agy-lens-hud-subcmd-'));
+  const nestedCliDir = join(baseDir, 'nested', 'cli-data');
+  const env = { ...process.env, ANTIGRAVITY_CLI_DATA_DIR: nestedCliDir };
+  const runHook = (args, input = undefined) => spawnSync('/bin/sh', [HOOK_SH, ...args], {
+    encoding: 'utf8',
+    env,
+    input,
+  });
+
+  try {
+    // Running a subcommand before the directory exists must auto-create parent directories
+    const cmds = [
+      ['mode', 'compact'],
+      ['theme', 'mint'],
+      ['bar', 'pill'],
+      ['bar-size', 'sm'],
+      ['bar-gap', '1'],
+      ['icons', 'unicode'],
+      ['perf', 'on'],
+      ['idle', 'on'],
+      ['lang', 'zh-CN'],
+      ['gap', '1'],
+    ];
+    for (const args of cmds) {
+      const res = runHook(args);
+      assert.equal(res.status, 0, `expected exit 0 for ${args.join(' ')}, got stderr=${res.stderr}`);
+    }
+
+    // Invalid gap must be rejected without mutating saved config
+    const badGap = runHook(['gap', 'not-a-gap']);
+    assert.equal(badGap.status, 1);
+
+    const pathRes = runHook(['config', 'path']);
+    assert.equal(pathRes.status, 0);
+    const cfgPath = pathRes.stdout.trim();
+    assert.equal(cfgPath, join(nestedCliDir, 'agy-lens-hud.json'));
+
+    const showRes = runHook(['config', 'show']);
+    assert.equal(showRes.status, 0);
+    const shown = JSON.parse(showRes.stdout);
+    assert.equal(shown.mode, 'compact');
+    assert.equal(shown.theme, 'mint');
+    assert.equal(shown.barStyle, 'pill');
+    assert.equal(shown.barSize, 'sm');
+    assert.equal(shown.barGap, 1);
+    assert.equal(shown.showPerf, true);
+    assert.equal(shown.showIdle, true);
+    assert.equal(shown.lang, 'zh-CN');
+    assert.equal(shown.rowGap, 1);
+
+    // Direct manual JSON edit takes effect on the very next render
+    writeFileSync(cfgPath, `${JSON.stringify({ ...shown, mode: 'full', lang: 'en', barStyle: 'dots', barSize: 'sm', barGap: 0 }, null, 2)}\n`, 'utf8');
+    const rendered = runHook([], JSON.stringify({
+      model: { display_name: 'Gemini 4 Neon' },
+      context_window: { used_percentage: 50, context_window_size: 1_000_000 },
+      agent_state: 'idle',
+      terminal_width: 140,
+    }));
+    assert.equal(rendered.status, 0);
+    const plain = stripAnsi(rendered.stdout);
+    assert.match(plain, /Context ●●●○○○ 50%/);
+    assert.match(plain, /Idle/);
+
+    const resetRes = runHook(['config', 'reset']);
+    assert.equal(resetRes.status, 0);
+    const afterReset = JSON.parse(runHook(['config', 'show']).stdout);
+    assert.equal(afterReset.mode, DEFAULT_CONFIG.mode);
+    assert.equal(afterReset.theme, DEFAULT_CONFIG.theme);
+    assert.equal(afterReset.barStyle, DEFAULT_CONFIG.barStyle);
+    assert.equal(afterReset.showPerf, DEFAULT_CONFIG.showPerf);
+    assert.equal(afterReset.showIdle, DEFAULT_CONFIG.showIdle);
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
   }
 });

@@ -1,6 +1,6 @@
 ---
 name: agy-lens-hud
-description: Install, configure, switch layout modes (compact 1-line / medium 2-line / full 3-line), switch 24-bit TrueColor themes (slate / amber / mint / light), switch language (zh-CN / en), tune silent alert thresholds, or diagnose the Agy Lens HUD statusline for Antigravity CLI.
+description: Install, configure (interactive TUI or subcommands), switch layout modes (compact 1-line / medium 2-line / full 3-line), switch 24-bit TrueColor themes (slate / amber / mint / light), customize progress bars (5 styles × 3 sizes × spacing), toggle optional telemetry/idle badges, switch language (auto / en / zh-CN / zh-Hant / ja / ko), or diagnose Agy Lens HUD for Antigravity CLI.
 ---
 
 # Agy Lens HUD Skill
@@ -28,16 +28,22 @@ Locate the plugin root containing `plugin.json` with `"name": "agy-lens-hud"` (t
    - `slate` (default dark slate) | `amber` (warm night) | `mint` (fresh aurora) | `light` (light terminal)
    - `~/.gemini/antigravity-cli/agy-lens-hud/hooks/status-line.sh theme <name>`
 
-4. **Switch Icons & Language & Row Spacing**:
+4. **Interactive Config & Customization**:
+   - Interactive TUI & config file helpers: `~/.gemini/antigravity-cli/agy-lens-hud/hooks/status-line.sh config` (`config path` | `config show` | `config reset`)
    - Icons: `icons unicode` (default, zero-tofu) | `icons plain` | `icons nerd`
-   - Language: `lang zh-CN` | `lang en`
-   - Row gap: `gap 1` (1 blank line between rows) | `gap 0` (tight)
+   - Bar style: `bar blocks` (default `■▪`) | `bar dots` (`●○`) | `bar pill` (`◖■◗`) | `bar solid` (75% uniform `▆▆`) | `bar line` (`━─`)
+   - Bar size & spacing: `bar-size sm|md|lg` (default `md`), `bar-gap 0|1` (default `0` connected; `1` spaced on `blocks`/`dots`/`solid`)
+   - Telemetry (default off): `perf on` / `perf off` (session `in/cached/out` tokens + API latency & `tok/s`)
+   - Idle badge (default off): `idle on` / `idle off`
+   - Language: `lang auto` (default: adapts to system locale, falls back to `en`) | `lang en` | `lang zh-CN` | `lang zh-Hant` | `lang ja` | `lang ko`
+   - Row gap: `gap 0` (default, compact natural line spacing) | `gap 1` (1 blank line between rows)
 
 5. **Run Diagnostics (`doctor`)**:
    - `~/.gemini/antigravity-cli/agy-lens-hud/hooks/status-line.sh doctor`
 
 6. **Tune Silent Alert Thresholds**:
-   - Edit `~/.gemini/antigravity-cli/agy-lens-hud.json` (merge keys, never drop unrelated keys):
+   - Edit `~/.gemini/antigravity-cli/agy-lens-hud.json` (merge keys, never drop unrelated keys; or run `config path` / `config show` / `config reset`):
+     - `slowTurnSec` (default `15`, `0` disables)
      - `compactWarnTokens` (default `200000`, `0` disables)
      - `cacheLowPct` (default `30`, `0` disables)
      - `quotaBurnWarn` (`true` / `false`)

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,26 +13,18 @@ const distDir = join(ROOT, 'dist');
 const stageRoot = join(distDir, '.stage');
 const stageDir = join(stageRoot, baseName);
 
-const INCLUDE = [
-  'plugin.json',
-  'package.json',
-  'LICENSE',
-  'README.md',
-  'README.zh-CN.md',
-  'install.sh',
-  'uninstall.sh',
-  'bin',
-  'hooks',
-  'scripts',
-  'skills',
-  'assets',
-];
+// Single source of truth from package.json "files" + package.json itself
+const includeSet = new Set(['package.json', ...(Array.isArray(pkg.files) ? pkg.files : []).map(p => p.replace(/\/+$/, ''))]);
 
 rmSync(distDir, { recursive: true, force: true });
 mkdirSync(stageDir, { recursive: true });
 
-for (const rel of INCLUDE) {
-  cpSync(join(ROOT, rel), join(stageDir, rel), { recursive: true });
+for (const rel of includeSet) {
+  const srcPath = join(ROOT, rel);
+  if (!existsSync(srcPath)) {
+    throw new Error(`Missing release entry listed in package.json files: ${rel}`);
+  }
+  cpSync(srcPath, join(stageDir, rel), { recursive: true });
 }
 
 const tarPath = join(distDir, `${baseName}.tar.gz`);

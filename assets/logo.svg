@@ -1,7 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#0F172A"/>
-  <circle cx="30" cy="30" r="15" stroke="#38BDF8" stroke-width="4"/>
-  <circle cx="30" cy="30" r="7" stroke="#22C55E" stroke-width="3"/>
-  <circle cx="30" cy="30" r="2.5" fill="#F8FAFC"/>
-  <path d="M41.5 41.5L51 51" stroke="#38BDF8" stroke-width="4.5" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1221"/>
+      <stop offset="100%" stop-color="#172033"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="12" y1="12" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#E879F9"/>
+      <stop offset="100%" stop-color="#FACC15"/>
+    </linearGradient>
+    <linearGradient id="core" x1="20" y1="20" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#bg)" stroke="#24324A" stroke-width="1.5"/>
+  <!-- Outer HUD reticle ticks -->
+  <path d="M30 8v3M30 49v3M8 30h3M49 30h3" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Optical lens outer ring -->
+  <circle cx="29" cy="29" r="15.5" stroke="url(#ring)" stroke-width="3.6"/>
+  <!-- Inner aperture dashed HUD arc -->
+  <circle cx="29" cy="29" r="9.5" stroke="url(#core)" stroke-width="2" stroke-dasharray="10 5" stroke-linecap="round"/>
+  <!-- Gemini-inspired 4-point star center -->
+  <path d="M29 22.8L30.8 27.2L35.2 29L30.8 30.8L29 35.2L27.2 30.8L22.8 29L27.2 27.2Z" fill="#F8FAFC"/>
+  <!-- Lens handle -->
+  <path d="M40.5 40.5L51.5 51.5" stroke="url(#ring)" stroke-width="4.5" stroke-linecap="round"/>
 </svg>

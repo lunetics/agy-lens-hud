@@ -1,12 +1,12 @@
 {
   "name": "agy-lens-hud",
   "displayName": "Agy Lens HUD",
-  "version": "0.1.0",
-  "description": "Zero-dependency Antigravity CLI HUD focused on context, skills, MCP, rules observability, 4 TrueColor themes, and silent alerts (1/2/3-line modes, zh-CN & en).",
+  "version": "0.2.0",
+  "description": "Zero-dependency Antigravity CLI HUD for context, skills, MCP, rules observability, 5 customizable progress bars, 4 high-contrast TrueColor themes, 5-language auto-detection (EN/zh-CN/zh-Hant/JA/KO), and silent alerts.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Install and enable Agy Lens HUD for Antigravity CLI",
-    "Switch Agy Lens HUD theme, mode, or language and run doctor",
-    "Tune Agy Lens HUD context compaction, cache, and 5h quota alert thresholds"
+    "Open Agy Lens HUD interactive configurator or switch theme, bar style, and language",
+    "Enable Agy Lens HUD optional token & API latency telemetry and run doctor"
   ]
 }
