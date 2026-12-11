@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -570,5 +570,116 @@ test('all CLI subcommands, config path/show/reset, and direct JSON edits hot-rel
     assert.equal(afterReset.showIdle, DEFAULT_CONFIG.showIdle);
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+test('transcript-based turn perf fallback computes duration and tok/s without cost.total_api_duration_ms', () => {
+  const trDir = mkdtempSync(join(tmpdir(), 'agy-lens-hud-trperf-'));
+  try {
+    const trPath = join(trDir, 'transcript.jsonl');
+
+    // 1. Parallel tool calls: last GENERIC timestamp marks true generation end (10s, not 4s)
+    writeFileSync(trPath, `${[
+      JSON.stringify({ type: 'USER_INPUT', created_at: '2026-12-11T12:00:00Z', content: 'check' }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: '2026-12-11T12:00:00Z',
+        input_tokens: 4_000,
+        cache_read_tokens: 96_000,
+        output_tokens: 1_000,
+        tool_calls: [{ name: 'run_command' }, { name: 'read_file' }],
+      }),
+      JSON.stringify({ type: 'GENERIC', created_at: '2026-12-11T12:00:04Z', content: 'first tool' }),
+      JSON.stringify({ type: 'GENERIC', created_at: '2026-12-11T12:00:10Z', content: 'second tool' }),
+    ].join('\n')}\n`);
+
+    const cache = {};
+    const act1 = scanSessionActivity(trPath, cache);
+    assert.equal(act1.lastPerf?.durationMs, 10_000);
+    assert.equal(act1.lastPerf?.tokPerSec, 100);
+
+    // Works through computeTurnPerf & renderStatus when cost.total_api_duration_ms is absent
+    const agyPayload = {
+      conversation_id: 'conv-agy-1',
+      transcript_path: trPath,
+      model: { id: 'gemini-4-neon-high', display_name: 'Gemini 4 Neon (High)' },
+      context_window: { context_window_size: 1_000_000, used_percentage: 12 },
+      cost: { total_usd: 0.42, estimated: true },
+      cycle_mode: 'accept-edits',
+      agent_state: 'working',
+      terminal_width: 160,
+    };
+    const perf1 = computeTurnPerf(agyPayload, {}, DEFAULT_CONFIG, act1);
+    assert.equal(perf1?.durationSec, 10);
+    assert.equal(perf1?.tokPerSec, 100);
+    assert.equal(perf1?.isSlow, false);
+
+    const rendered = stripAnsi(renderStatus(agyPayload, { ...DEFAULT_CONFIG, lang: 'en', showPerf: true }, {
+      inventory: sampleInv, cache: {}, skipSaveCache: true,
+    }));
+    assert.match(rendered, /10s · 100 t\/s/);
+
+    // 2. Precedence: payload.cost.total_api_duration_ms still wins when provided
+    const ccPayload = {
+      ...agyPayload,
+      context_window: { ...agyPayload.context_window, total_output_tokens: 400 },
+      cost: { total_api_duration_ms: 4000 },
+    };
+    const perfCc = computeTurnPerf(ccPayload, {}, DEFAULT_CONFIG, act1);
+    assert.equal(perfCc?.durationSec, 4);
+    assert.equal(perfCc?.tokPerSec, 100);
+
+    // 3. Incremental append: final answer without tool_calls uses file mtimeMs
+    writeFileSync(trPath, `${[
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: '2026-12-11T12:00:20Z',
+        input_tokens: 1_000,
+        cache_read_tokens: 99_000,
+        output_tokens: 1_200,
+      }),
+    ].join('\n')}\n`, { flag: 'a' });
+    const finalMtime = new Date('2026-12-11T12:00:26.000Z');
+    utimesSync(trPath, finalMtime, finalMtime);
+
+    const act2 = scanSessionActivity(trPath, cache);
+    assert.equal(act2.lastPerf?.durationMs, 6_000);
+    assert.equal(act2.lastPerf?.tokPerSec, 200);
+
+    // 4. Idle mtime drift (> 600s) is rejected and falls back cleanly to last valid closed step (10s / 100 t/s)
+    const driftedMtime = new Date('2026-12-11T12:20:00.000Z');
+    utimesSync(trPath, driftedMtime, driftedMtime);
+    const actDrifted = scanSessionActivity(trPath, cache);
+    assert.equal(actDrifted.lastPerf?.durationMs, 10_000);
+    assert.equal(actDrifted.lastPerf?.tokPerSec, 100);
+
+    // 5. Short step (< 2s) and tiny reply (< 50 tok) abstain instead of exploding tok/s
+    const shortPath = join(trDir, 'short.jsonl');
+    writeFileSync(shortPath, `${[
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: '2026-12-11T12:00:00Z',
+        output_tokens: 400,
+        tool_calls: [{ name: 'read_file' }],
+      }),
+      JSON.stringify({ type: 'GENERIC', created_at: '2026-12-11T12:00:01Z', content: 'fast' }),
+    ].join('\n')}\n`);
+    const actShort = scanSessionActivity(shortPath, {});
+    assert.equal(actShort.lastPerf, null);
+    assert.equal(computeTurnPerf(agyPayload, {}, DEFAULT_CONFIG, actShort), null);
+
+    // 6. Slow threshold triggers isSlow / isCritical cleanly on transcript fallback
+    const slowPerf = computeTurnPerf(agyPayload, {}, { ...DEFAULT_CONFIG, slowTurnSec: 15 }, {
+      lastPerf: { durationMs: 32_000, outTokens: 1600, tokPerSec: 50 },
+    });
+    assert.equal(slowPerf?.durationSec, 32);
+    assert.equal(slowPerf?.tokPerSec, 50);
+    assert.equal(slowPerf?.isSlow, true);
+    assert.equal(slowPerf?.isCritical, true);
+  } finally {
+    rmSync(trDir, { recursive: true, force: true });
   }
 });

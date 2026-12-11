@@ -364,7 +364,7 @@ export function renderStatus(payload, cfg, options = {}) {
   const ctx = formatContextInfo(payload.context_window, cfg, t, P, ic, effectiveBarStyle, barWidths);
   const quotas = parseQuotas(payload, options.now);
   const burnAlert = computeFiveHourBurnEta(quotas.fiveHour, cache, cfg, options.now);
-  const perf = cfg.showPerf ? computeTurnPerf(payload, cache, cfg) : null;
+  const perf = cfg.showPerf ? computeTurnPerf(payload, cache, cfg, activity) : null;
   const perfChips = formatPerfChips(payload, activity, perf, cfg, t, P, ic);
   if (!options.skipSaveCache) saveCache(cache);
 

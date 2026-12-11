@@ -168,7 +168,52 @@ export function resolveTranscriptPath(payload) {
   return '';
 }
 
-function scanChunkInto(chunk, skills, mcps, tokens) {
+const MIN_TRANSCRIPT_DURATION_MS = 2_000;
+const MAX_TRANSCRIPT_DURATION_MS = 600_000;
+const MIN_TRANSCRIPT_OUT_TOKENS = 50;
+const MAX_TRANSCRIPT_TOK_PER_SEC = 5_000;
+
+function parseIsoMs(raw) {
+  if (typeof raw !== 'string' || !raw) return 0;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) && ms > 0 ? ms : 0;
+}
+
+function buildValidPerfSample(durationMs, outTokens) {
+  if (!Number.isFinite(durationMs) || durationMs < MIN_TRANSCRIPT_DURATION_MS || durationMs > MAX_TRANSCRIPT_DURATION_MS) {
+    return null;
+  }
+  if (!Number.isFinite(outTokens) || outTokens < MIN_TRANSCRIPT_OUT_TOKENS) return null;
+  const tokPerSec = Math.round(outTokens / (durationMs / 1000));
+  if (!Number.isFinite(tokPerSec) || tokPerSec <= 0 || tokPerSec > MAX_TRANSCRIPT_TOK_PER_SEC) return null;
+  return { durationMs, outTokens, tokPerSec };
+}
+
+function closeOpenPerfStep(perfState) {
+  const step = perfState?.openStep;
+  if (!step) return;
+  if (step.lastGenericMs > step.startMs) {
+    const sample = buildValidPerfSample(step.lastGenericMs - step.startMs, step.outTokens);
+    if (sample) perfState.lastClosed = sample;
+  }
+  perfState.openStep = null;
+}
+
+function resolveTranscriptPerf(perfState, mtimeMs) {
+  const step = perfState?.openStep;
+  if (step) {
+    if (step.lastGenericMs > step.startMs) {
+      const sample = buildValidPerfSample(step.lastGenericMs - step.startMs, step.outTokens);
+      if (sample) return sample;
+    } else if (!step.hasTools && Number.isFinite(mtimeMs) && mtimeMs > step.startMs) {
+      const sample = buildValidPerfSample(mtimeMs - step.startMs, step.outTokens);
+      if (sample) return sample;
+    }
+  }
+  return perfState?.lastClosed || null;
+}
+
+function scanChunkInto(chunk, skills, mcps, tokens, perfState) {
   const skillRe = /\/skills\/([A-Za-z0-9._-]+)\/SKILL\.md/g;
   let m;
   while ((m = skillRe.exec(chunk)) !== null) skills.add(m[1]);
@@ -180,10 +225,28 @@ function scanChunkInto(chunk, skills, mcps, tokens) {
   while ((m = lazyMcpRe.exec(chunk)) !== null) mcps.add(shortenMcpName(m[1].split('_')[0]));
 
   for (const line of chunk.split('\n')) {
-    if (!line || !line.includes('"PLANNER_RESPONSE"')) continue;
+    if (!line) continue;
+    const isPlanner = line.includes('"PLANNER_RESPONSE"');
+    const isGeneric = !isPlanner && line.includes('"GENERIC"');
+    const isUser = !isPlanner && !isGeneric && line.includes('"USER_INPUT"');
+    if (!isPlanner && !isGeneric && !isUser) continue;
+    if (isGeneric && (!perfState?.openStep || !line.includes('"created_at"'))) continue;
+    if (isUser && !perfState?.openStep) continue;
     try {
       const entry = JSON.parse(line);
+      if (entry?.type === 'USER_INPUT') {
+        if (perfState) closeOpenPerfStep(perfState);
+        continue;
+      }
+      if (entry?.type === 'GENERIC') {
+        if (perfState?.openStep) {
+          const gMs = parseIsoMs(entry.created_at);
+          if (gMs > perfState.openStep.lastGenericMs) perfState.openStep.lastGenericMs = gMs;
+        }
+        continue;
+      }
       if (entry?.type !== 'PLANNER_RESPONSE') continue;
+      if (perfState) closeOpenPerfStep(perfState);
       const inp = Number(entry.input_tokens) || 0;
       const cr = Number(entry.cache_read_tokens) || 0;
       const out = Number(entry.output_tokens) || 0;
@@ -193,12 +256,20 @@ function scanChunkInto(chunk, skills, mcps, tokens) {
         tokens.output += out;
         tokens.turns += 1;
       }
+      if (perfState && (entry.status == null || entry.status === 'DONE') && out > 0) {
+        const startMs = parseIsoMs(entry.created_at);
+        if (startMs > 0) {
+          const hasTools = (Array.isArray(entry.tool_calls) && entry.tool_calls.length > 0)
+            || (Array.isArray(entry.truncated_fields) && entry.truncated_fields.includes('tool_calls'));
+          perfState.openStep = { startMs, outTokens: out, hasTools, lastGenericMs: 0 };
+        }
+      }
     } catch {}
   }
 }
 
 export function scanSessionActivity(transcriptPath, cache) {
-  const empty = { skills: [], mcps: [], tokens: { input: 0, cacheRead: 0, output: 0, turns: 0 } };
+  const empty = { skills: [], mcps: [], tokens: { input: 0, cacheRead: 0, output: 0, turns: 0 }, lastPerf: null };
   if (!transcriptPath) return empty;
   let st;
   try {
@@ -208,13 +279,14 @@ export function scanSessionActivity(transcriptPath, cache) {
   }
   const key = `tr:${transcriptPath}`;
   const cached = cache[key];
-  if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size && cached.data?.tokens) {
+  if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size && cached.data?.tokens && cached.perfState !== undefined) {
     return cached.data;
   }
 
   const canIncrement = Boolean(
     cached
     && cached.data?.tokens
+    && cached.perfState !== undefined
     && Number.isFinite(cached.offset)
     && cached.offset > 0
     && st.size >= cached.offset
@@ -225,6 +297,12 @@ export function scanSessionActivity(transcriptPath, cache) {
   const tokens = canIncrement
     ? { ...cached.data.tokens }
     : { input: 0, cacheRead: 0, output: 0, turns: 0 };
+  const perfState = canIncrement && cached.perfState
+    ? {
+        openStep: cached.perfState.openStep ? { ...cached.perfState.openStep } : null,
+        lastClosed: cached.perfState.lastClosed ? { ...cached.perfState.lastClosed } : null,
+      }
+    : { openStep: null, lastClosed: null };
 
   let nextOffset = canIncrement ? cached.offset : 0;
   try {
@@ -243,13 +321,13 @@ export function scanSessionActivity(transcriptPath, cache) {
         const lastNl = chunk.lastIndexOf('\n');
         if (lastNl >= 0) {
           const complete = chunk.slice(0, lastNl + 1);
-          scanChunkInto(complete, skills, mcps, tokens);
+          scanChunkInto(complete, skills, mcps, tokens, perfState);
           nextOffset = cached.offset + Buffer.byteLength(complete, 'utf8');
         } else {
           // Single line appended without trailing newline yet; parse it and advance only if complete JSON
           try {
             JSON.parse(chunk);
-            scanChunkInto(chunk, skills, mcps, tokens);
+            scanChunkInto(chunk, skills, mcps, tokens, perfState);
             nextOffset = cached.offset + bytesRead;
           } catch {}
         }
@@ -259,18 +337,18 @@ export function scanSessionActivity(transcriptPath, cache) {
       const lastNl = raw.lastIndexOf('\n');
       if (lastNl >= 0) {
         const complete = raw.slice(0, lastNl + 1);
-        scanChunkInto(complete, skills, mcps, tokens);
+        scanChunkInto(complete, skills, mcps, tokens, perfState);
         nextOffset = Buffer.byteLength(complete, 'utf8');
         const tail = raw.slice(lastNl + 1);
         if (tail.trim()) {
           try {
             JSON.parse(tail);
-            scanChunkInto(tail, skills, mcps, tokens);
+            scanChunkInto(tail, skills, mcps, tokens, perfState);
             nextOffset = st.size;
           } catch {}
         }
       } else if (raw.trim()) {
-        scanChunkInto(raw, skills, mcps, tokens);
+        scanChunkInto(raw, skills, mcps, tokens, perfState);
         nextOffset = st.size;
       }
     }
@@ -278,8 +356,9 @@ export function scanSessionActivity(transcriptPath, cache) {
     return empty;
   }
 
-  const data = { skills: [...skills], mcps: [...mcps], tokens };
-  cache[key] = { mtimeMs: st.mtimeMs, size: st.size, offset: nextOffset, data };
+  const lastPerf = resolveTranscriptPerf(perfState, st.mtimeMs);
+  const data = { skills: [...skills], mcps: [...mcps], tokens, lastPerf };
+  cache[key] = { mtimeMs: st.mtimeMs, size: st.size, offset: nextOffset, perfState, data };
   return data;
 }
 
@@ -410,11 +489,25 @@ export function computeFiveHourBurnEta(bucket, cache, cfg, now = Date.now()) {
   }
 }
 
-export function computeTurnPerf(payload, cache, cfg) {
+function formatTurnPerfResult(turnMs, tokPerSec, cfg) {
+  if (!Number.isFinite(turnMs) || turnMs <= 0) return null;
+  const durationSec = turnMs / 1000;
+  const slowThreshold = Number(cfg?.slowTurnSec) > 0 ? Number(cfg.slowTurnSec) : 0;
+  const isSlow = slowThreshold > 0 && durationSec >= slowThreshold;
+  const isCritical = slowThreshold > 0 && durationSec >= slowThreshold * 2;
+  return { durationSec, tokPerSec, isSlow, isCritical };
+}
+
+export function computeTurnPerf(payload, cache, cfg, activity = null) {
   try {
     const totalApiMs = Number(payload?.cost?.total_api_duration_ms);
     const totalOut = Number(payload?.context_window?.total_output_tokens);
-    if (!Number.isFinite(totalApiMs) || totalApiMs <= 0) return null;
+    if (!Number.isFinite(totalApiMs) || totalApiMs <= 0) {
+      const fallback = activity?.lastPerf;
+      if (!fallback || !Number.isFinite(fallback.durationMs) || fallback.durationMs <= 0) return null;
+      const fallbackRate = Number.isFinite(fallback.tokPerSec) && fallback.tokPerSec > 0 ? fallback.tokPerSec : null;
+      return formatTurnPerfResult(fallback.durationMs, fallbackRate, cfg);
+    }
 
     const sessionId = String(payload?.conversation_id || payload?.session_id || 'default');
     const store = cache.turnPerfBySession && typeof cache.turnPerfBySession === 'object'
@@ -458,12 +551,7 @@ export function computeTurnPerf(payload, cache, cfg) {
     }
     cache.turnPerfBySession = store;
 
-    if (!Number.isFinite(turnMs) || turnMs <= 0) return null;
-    const durationSec = turnMs / 1000;
-    const slowThreshold = Number(cfg?.slowTurnSec) > 0 ? Number(cfg.slowTurnSec) : 0;
-    const isSlow = slowThreshold > 0 && durationSec >= slowThreshold;
-    const isCritical = slowThreshold > 0 && durationSec >= slowThreshold * 2;
-    return { durationSec, tokPerSec, isSlow, isCritical };
+    return formatTurnPerfResult(turnMs, tokPerSec, cfg);
   } catch {
     return null;
   }
